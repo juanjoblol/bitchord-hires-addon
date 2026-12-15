@@ -12,11 +12,10 @@ BitChord rechaza cualquier stream con DRM (`encrypted: true`), así que la pregu
 
 | Fuente | Rol | Upstream |
 |---|---|---|
-| **Monochrome** | **Audio principal** (FLAC 16/44.1) | `tracks.monochrome.st` — índice abierto, sin descubrimiento de instancias |
-| **Arcod** | Audio Qobuz hi-res (hasta 24/192) | `arcod.xyz` — índice Qobuz + ticket firmado |
-| **Tidal** | Audio para IDs `td:` existentes (FLAC 16/44.1) | `tracks.monochrome.st` — no se busca, comparte índice con Monochrome |
-| **Netease** | Audio (FLAC hasta 24/96) | `losslessbridge.de.deplexo.com` + Meting (`api.qijieya.cn`) como respaldo |
-| **Qobuz** | Solo IDs `qb:` existentes (upstream 503) | `soundfean-musics.onrender.com/a` |
+| **Arcod** | **Audio principal** (Qobuz hi-res, hasta 24/192) | `arcod.xyz` — índice Qobuz + ticket firmado |
+| **PencariMusic** | Audio de respaldo (FLAC 24-bit) | `stream.pencarimovie.com` — índice abierto, sin credenciales |
+| **Tidal** | Audio para IDs `td:` existentes | `tracks.monochrome.st` — no se busca |
+| **Monochrome** | Solo catálogo | `tracks.monochrome.st` — su audio pide sesión Turnstile, así que sus filas se resuelven en Arcod |
 | **Deezer** | Solo catálogo | `api.deezer.com` — sus filas se resuelven en cualquier fuente de audio |
 
 ---
@@ -35,7 +34,7 @@ stream(dz:12345) → Deezer no sirve audio
 
 Eso aplica a **todas** las filas, incluidas las de Deezer.
 
-**Monochrome** — usa el índice directo `tracks.monochrome.st`; no depende del registro de instancias ni de hosts legacy. La búsqueda tiene un presupuesto de 3,5 s y los streams resueltos se cachean 10 minutos.
+**Monochrome** — se usa solo como catálogo: su índice `tracks.monochrome.st` busca bien, pero el audio exige una sesión de Cloudflare Turnstile (`POST /session` y `?s=` en cada URL), que no se puede resolver desde el servidor. Sus filas `mc:` se re-matean y suenan por Arcod. La búsqueda tiene un presupuesto de 3,5 s y los streams resueltos se cachean 10 minutos.
 
 ---
 
@@ -122,27 +121,27 @@ GET /stream/{id}?quality=LOSSLESS        requiere addon auth
 {
   "ok": true,
   "node": "v22.x",
-  "audioSources": ["Monochrome", "Qobuz", "Tidal", "Netease"],
-  "audioAlive": ["monochrome", "tidal", "netease"],
-  "audioDown": [{ "provider": "qobuz", "reason": "http 503" }],
+  "audioSources": ["Arcod", "PencariMusic", "Tidal"],
+  "audioAlive": ["arcod"],
+  "audioDown": [{ "provider": "pencari", "reason": "http 403" }],
   "providers": [
-    { "provider": "monochrome", "reachable": true, "latencyMs": 27 },
-    { "provider": "qobuz", "reachable": false, "latencyMs": 110, "reason": "http 503" },
+    { "provider": "arcod", "reachable": true, "latencyMs": 210 },
+    { "provider": "pencari", "reachable": false, "latencyMs": 110, "reason": "http 403" },
     { "provider": "tidal", "reachable": true, "latencyMs": 769 },
-    { "provider": "netease", "reachable": true, "latencyMs": 484 },
+    { "provider": "monochrome", "reachable": true, "latencyMs": 27 },
     { "provider": "deezer", "reachable": true, "latencyMs": 302 }
   ]
 }
 ```
 
-### Formatos de Qobuz
+### Formatos de Arcod
 
-El addon pide hi-res a soundfean y devuelve el mejor disponible:
+El addon pide el mejor formato disponible y verifica el archivo antes de devolverlo:
 
 | Calidad | Resultado |
 |---|---|
-| `HI_RES` | FLAC 24-bit (hasta 192 kHz) |
-| `LOSSLESS` | FLAC 16/44.1 (CD) |
+| `LOSSLESS` | FLAC 24-bit (hasta 192 kHz) |
+| `HIGH` | FLAC 16/44.1 (CD) |
 | `LOW` | MP3 320 |
 
 ---
@@ -152,10 +151,10 @@ El addon pide hi-res a soundfean y devuelve el mejor disponible:
 Los ids son opacos y están prefijados por provider:
 
 ```
-qb:13176085      Qobuz
+ar:44644266       Arcod
 td:12345678      Tidal
-mc:987654321     Monochrome
-ne:21335863      Netease
+mc:987654321     Monochrome (catálogo; se resuelve en Arcod)
+pm:cJl0uy        PencariMusic
 dz:3135556       Deezer (catálogo; se resuelve en cualquier fuente de audio)
 ```
 
@@ -182,10 +181,10 @@ lib/bitchord-addon-auth.mjs   verificador oficial (sin dependencias)
 lib/router.js                 búsqueda paralela, failover y cross-matching
 lib/flac.js                   parser de STREAMINFO + sondeo de URLs
 lib/cache.js                  TTL: search 10 min, stream 4 min
-lib/providers/qobuz.js        audio principal (vía soundfean-musics)
-lib/providers/tidal.js        audio (tracks.monochrome.st, FLAC directo)
-lib/providers/monochrome.js   audio (auto-descubrimiento de instancias)
-lib/providers/netease.js      audio (losslessbridge + Meting)
+lib/providers/arcod.js        audio principal (Qobuz hi-res vía arcod.xyz)
+lib/providers/pencari.js      audio de respaldo (PencariMusic)
+lib/providers/tidal.js        audio para IDs td: existentes
+lib/providers/monochrome.js   catálogo (tracks.monochrome.st)
 lib/providers/deezer.js       catálogo
 test/run.js                   e2e
 lib/contract.test.js          contrato
@@ -201,11 +200,10 @@ Ninguna hace falta para que funcione.
 
 | Variable | Para qué |
 |---|---|
-| `QOBUZ_UPSTREAM_BASE_URL` | Otro addon de Qobuz si soundfean (`soundfean-musics.onrender.com/a`) cae |
-| `QOBUZ_REST_API` | Tu propia instancia de `qobuz-rest-api`, si preferís no depender del addon público |
+| `ARCOD_BASE_URL` | Otro espejo de Arcod si `arcod.xyz` cae |
+| `PENCARI_BASE_URL` | Otro espejo de PencariMusic si `stream.pencarimovie.com` cae |
+| `MONOCHROME_INDEX_BASE_URL` | Otro índice de catálogo si `tracks.monochrome.st` cae |
 | `TIDAL_INDEX_BASE_URL` | Otro índice de Tidal si `tracks.monochrome.st` cae |
-| `NETEASE_UPSTREAM_BASE_URL` | Otro upstream de Netease (losslessbridge por defecto) |
-| `NETEASE_METING_BASE_URL` | Otro espejo Meting para el audio de Netease (`api.qijieya.cn` por defecto) |
 
 ---
 
@@ -213,4 +211,4 @@ Ninguna hace falta para que funcione.
 
 Esto solo reproduce audio que **vos ya pagás en otra parte**: el addon no descarga, no extrae claves, no desvía DRM, no bypasea autenticación. Reutiliza streams públicos o que tu propia cuenta ya puede reproducir. Las URLs firmadas de Qobuz expiran en ~30 min, así que nada queda cacheado para siempre.
 
-Si tenés Qobuz o Tidal propio y queréscalidad y estabilidad garantizadas en vez de un proxy público, decímelo y lo adapto para que use tu cuenta.
+Si tenés Qobuz o Tidal propio y querés calidad y estabilidad garantizadas en vez de un proxy público, decímelo y lo adapto para que use tu cuenta.
