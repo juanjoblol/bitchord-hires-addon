@@ -13,7 +13,7 @@ BitChord rechaza cualquier stream con DRM (`encrypted: true`), así que la pregu
 | Fuente | Rol | Upstream |
 |---|---|---|
 | **Arcod** | **Audio principal** (Qobuz hi-res, hasta 24/192) | `arcod.xyz` — índice Qobuz + ticket firmado |
-| **PencariMusic** | Audio de respaldo (FLAC 24-bit) | `stream.pencarimovie.com` — índice abierto, sin credenciales |
+| **PencariMusic** | Audio de respaldo (FLAC 24-bit) | `stream.pencarimovie.com` — directo y por proxy si Cloudflare bloquea |
 | **Tidal** | Audio para IDs `td:` existentes | `tracks.monochrome.st` — no se busca |
 
 La búsqueda solo devuelve filas de Arcod y PencariMusic. No hay filas de catálogo sin audio propio (Monochrome y Deezer se quitaron).
@@ -23,6 +23,8 @@ La búsqueda solo devuelve filas de Arcod y PencariMusic. No hay filas de catál
 ## Failover automático
 
 **Búsqueda** — Arcod y PencariMusic se consultan en paralelo. Si una falla o tarda, la otra devuelve igual; las filas duplicadas (mismo título/artista/duración) se fusionan. La búsqueda tiene un presupuesto de 3,5 s.
+
+**PencariMusic** — el addon intenta la API directa. Si Cloudflare responde un desafío `403`, reintenta la misma URL por `r.jina.ai` y parsea el JSON del sobre. La búsqueda vacía no se cachea, así el respaldo vuelve apenas el upstream publica resultados.
 
 **Stream** — si la fuente propia de una fila falla, el addon **re-matea la misma grabación** (título + artista + duración ±45s) en las demás fuentes de audio y resuelve ahí:
 
@@ -192,6 +194,7 @@ Ninguna hace falta para que funcione.
 |---|---|
 | `ARCOD_BASE_URL` | Otro espejo de Arcod si `arcod.xyz` cae |
 | `PENCARI_BASE_URL` | Otro espejo de PencariMusic si `stream.pencarimovie.com` cae |
+| `PENCARI_PROXY_URL` | Proxy de lectura si PencariMusic bloquea al servidor (default `https://r.jina.ai/`) |
 | `TIDAL_INDEX_BASE_URL` | Otro índice de Tidal si `tracks.monochrome.st` cae |
 
 ---
