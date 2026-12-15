@@ -15,26 +15,22 @@ BitChord rechaza cualquier stream con DRM (`encrypted: true`), así que la pregu
 | **Arcod** | **Audio principal** (Qobuz hi-res, hasta 24/192) | `arcod.xyz` — índice Qobuz + ticket firmado |
 | **PencariMusic** | Audio de respaldo (FLAC 24-bit) | `stream.pencarimovie.com` — índice abierto, sin credenciales |
 | **Tidal** | Audio para IDs `td:` existentes | `tracks.monochrome.st` — no se busca |
-| **Monochrome** | Solo catálogo | `tracks.monochrome.st` — su audio pide sesión Turnstile, así que sus filas se resuelven en Arcod |
-| **Deezer** | Solo catálogo | `api.deezer.com` — sus filas se resuelven en cualquier fuente de audio |
+
+La búsqueda solo devuelve filas de Arcod y PencariMusic. No hay filas de catálogo sin audio propio (Monochrome y Deezer se quitaron).
 
 ---
 
 ## Failover automático
 
-**Búsqueda** — todas las fuentes se consultan en paralelo. Si una falla o tarda, las demás devuelven igual; las filas duplicadas (mismo título/artista/duración) se fusionan.
+**Búsqueda** — Arcod y PencariMusic se consultan en paralelo. Si una falla o tarda, la otra devuelve igual; las filas duplicadas (mismo título/artista/duración) se fusionan. La búsqueda tiene un presupuesto de 3,5 s.
 
 **Stream** — si la fuente propia de una fila falla, el addon **re-matea la misma grabación** (título + artista + duración ±45s) en las demás fuentes de audio y resuelve ahí:
 
 ```
-stream(dz:12345) → Deezer no sirve audio
+stream(ar:12345) → Arcod no responde
   → "So What - Miles Davis, 547s"
-  → busca en Monochrome → misma grabación → FLAC ✅
+  → busca en PencariMusic → misma grabación → FLAC ✅
 ```
-
-Eso aplica a **todas** las filas, incluidas las de Deezer.
-
-**Monochrome** — se usa solo como catálogo: su índice `tracks.monochrome.st` busca bien, pero el audio exige una sesión de Cloudflare Turnstile (`POST /session` y `?s=` en cada URL), que no se puede resolver desde el servidor. Sus filas `mc:` se re-matean y suenan por Arcod. La búsqueda tiene un presupuesto de 3,5 s y los streams resueltos se cachean 10 minutos.
 
 ---
 
@@ -127,9 +123,7 @@ GET /stream/{id}?quality=LOSSLESS        requiere addon auth
   "providers": [
     { "provider": "arcod", "reachable": true, "latencyMs": 210 },
     { "provider": "pencari", "reachable": false, "latencyMs": 110, "reason": "http 403" },
-    { "provider": "tidal", "reachable": true, "latencyMs": 769 },
-    { "provider": "monochrome", "reachable": true, "latencyMs": 27 },
-    { "provider": "deezer", "reachable": true, "latencyMs": 302 }
+    { "provider": "tidal", "reachable": true, "latencyMs": 769 }
   ]
 }
 ```
@@ -152,10 +146,8 @@ Los ids son opacos y están prefijados por provider:
 
 ```
 ar:44644266       Arcod
-td:12345678      Tidal
-mc:987654321     Monochrome (catálogo; se resuelve en Arcod)
+td:12345678      Tidal (solo IDs existentes)
 pm:cJl0uy        PencariMusic
-dz:3135556       Deezer (catálogo; se resuelve en cualquier fuente de audio)
 ```
 
 `/stream` devuelve **404** cuando el addon no tiene esa pista. Eso es intencional: la doc dice que 404 mueve la resolución limpiamente a la siguiente fuente, en vez de dejar el reproductor roto.
@@ -184,8 +176,6 @@ lib/cache.js                  TTL: search 10 min, stream 4 min
 lib/providers/arcod.js        audio principal (Qobuz hi-res vía arcod.xyz)
 lib/providers/pencari.js      audio de respaldo (PencariMusic)
 lib/providers/tidal.js        audio para IDs td: existentes
-lib/providers/monochrome.js   catálogo (tracks.monochrome.st)
-lib/providers/deezer.js       catálogo
 test/run.js                   e2e
 lib/contract.test.js          contrato
 ```
@@ -202,7 +192,6 @@ Ninguna hace falta para que funcione.
 |---|---|
 | `ARCOD_BASE_URL` | Otro espejo de Arcod si `arcod.xyz` cae |
 | `PENCARI_BASE_URL` | Otro espejo de PencariMusic si `stream.pencarimovie.com` cae |
-| `MONOCHROME_INDEX_BASE_URL` | Otro índice de catálogo si `tracks.monochrome.st` cae |
 | `TIDAL_INDEX_BASE_URL` | Otro índice de Tidal si `tracks.monochrome.st` cae |
 
 ---

@@ -73,7 +73,7 @@ console.log('\n== Search returns rows from at least one audio source ==');
 console.log('\n== Stream resolves from an audio source (Arcod is primary) ==');
 {
   const res = await searchAll('so what miles davis', 'LOSSLESS');
-  const audioRow = res.tracks.find((t) => t.id.startsWith('ar:') || t.id.startsWith('pm:') || t.id.startsWith('mc:'));
+  const audioRow = res.tracks.find((t) => t.id.startsWith('ar:') || t.id.startsWith('pm:'));
   if (!audioRow) {
     ok('found an audio-source row to resolve', false);
   } else {
@@ -92,20 +92,11 @@ console.log('\n== Stream resolves from an audio source (Arcod is primary) ==');
   }
 }
 
-console.log('\n== Deezer catalogue row resolves through an audio source ==');
+console.log('\n== Search rows only come from audio sources ==');
 {
   const res = await searchAll('miles davis so what', 'LOSSLESS');
-  const dz = res.tracks.find((t) => t.id.startsWith('dz:'));
-  ok('deezer produced a row', Boolean(dz), dz ? dz.title : 'none');
-  if (dz) {
-    const stream = await resolveStream(dz.id, 'LOSSLESS');
-    ok('deezer row resolves to a stream', Boolean(stream?.url));
-    const audioProviders = ['Arcod', 'PencariMusic', 'Tidal'];
-    ok('resolved via an audio source', audioProviders.includes(stream?.provider), stream?.provider);
-    console.log('   resolved:', JSON.stringify({
-      from: dz.title, quality: stream?.quality, provider: stream?.provider,
-    }));
-  }
+  const onlyAudio = res.tracks.every((t) => t.id.startsWith('ar:') || t.id.startsWith('pm:'));
+  ok('every row comes from Arcod or PencariMusic', onlyAudio, JSON.stringify(res.tracks.map((t) => t.id).slice(0, 5)));
 }
 
 console.log('\n== Misses and bad input ==');
@@ -125,9 +116,7 @@ console.log('\n== Health ==');
   const report = await health();
   ok('health responds', typeof report === 'object');
   const providers = report.providers || [];
-  const deezerOk = providers.find((p) => p.provider === 'deezer')?.reachable;
   const audioOk = providers.some((p) => ['arcod', 'pencari', 'tidal'].includes(p.provider) && p.reachable);
-  ok('deezer reachable', deezerOk);
   ok('at least one audio source reachable', audioOk);
   console.log('   ' + JSON.stringify(providers));
 }
