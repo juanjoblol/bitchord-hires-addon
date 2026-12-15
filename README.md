@@ -24,7 +24,7 @@ La búsqueda solo devuelve filas de Arcod y PencariMusic. No hay filas de catál
 
 **Búsqueda** — Arcod y PencariMusic se consultan en paralelo. Si una falla o tarda, la otra devuelve igual; las filas duplicadas (mismo título/artista/duración) se fusionan. La búsqueda tiene un presupuesto de 3,5 s.
 
-**PencariMusic** — el addon intenta la API directa. Si Cloudflare responde un desafío `403`, reintenta la misma URL por `r.jina.ai` y parsea el JSON del sobre. La búsqueda vacía no se cachea, así el respaldo vuelve apenas el upstream publica resultados.
+**PencariMusic** — el addon intenta la API directa. Si Cloudflare responde un desafío `403`, reintenta la misma URL por `r.jina.ai` y parsea el JSON del sobre. Si el stream responde `503 busy`, reintenta hasta 4 veces. La búsqueda vacía no se cachea, así el respaldo vuelve apenas el upstream publica resultados.
 
 **Stream** — si la fuente propia de una fila falla, el addon **re-matea la misma grabación** (título + artista + duración ±45s) en las demás fuentes de audio y resuelve ahí:
 
